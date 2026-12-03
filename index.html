@@ -234,11 +234,12 @@ async function api(accion, extra, ms) {
   if (navigator.onLine === false) throw new Error('OFFLINE');
   const q = new URLSearchParams(Object.assign({ api: accion, pin: PIN }, extra || {}));
   const ctrl = 'AbortController' in window ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), ms || 8000) : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), ms || 25000) : null;
   let r;
   try {
     r = await fetch(API + '?' + q.toString(), { credentials: 'omit', redirect: 'follow', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
   } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('LENTO'); // hubo señal pero Google tardó
     marcarConexion(false);
     throw new Error('OFFLINE');
   } finally { if (timer) clearTimeout(timer); }
@@ -306,7 +307,7 @@ function toast(t, ms) {
 async function bajarLista(silencioso) {
   if (!OFFLINE_OK) return false;
   try {
-    const d = await api('lista', null, 20000);
+    const d = await api('lista', null, 45000);
     if (!d.ok) { if (!silencioso) toast(d.error || 'No se pudo bajar la lista'); return false; }
     LISTA = { boletos: d.boletos, generada: d.generada, bajada: Date.now() };
     IDX = {};
@@ -332,7 +333,7 @@ async function sincronizar(manual) {
   try {
     for (let i = 0; i < cods.length; i += 40) {
       const lote = cods.slice(i, i + 40);
-      const d = await api('sincronizar', { e: lote.map(c => c + '~' + PEND[c]).join(',') }, 20000);
+      const d = await api('sincronizar', { e: lote.map(c => c + '~' + PEND[c]).join(',') }, 45000);
       if (d.error) { toast(d.error); break; }
       (d.guardados || []).forEach(c => { if (IDX[c]) IDX[c].i = 1; delete PEND[c]; subidas++; });
       (d.repetidos || []).forEach(x => {
@@ -502,13 +503,14 @@ async function resolver(codigo, registrar) {
   // Si este celular ya lo registró sin internet, no lo dejes pasar otra vez
   if (PEND[codigo]) return decidirLocal(codigo, false);
   try {
-    const d = await api(registrar ? 'registrar' : 'consultar', { boleto: codigo }, 6000);
+    const d = await api(registrar ? 'registrar' : 'consultar', { boleto: codigo }, OFFLINE_OK && LISTA ? 15000 : 30000);
     anotarRespuesta(codigo, d);
     return d;
   } catch (e) {
     if (e.message === 'VERSION') return { tipo: 'error', titulo: 'ERROR', detalle: 'El Sheet no tiene activa la versión del escáner.' };
     if (OFFLINE_OK && LISTA) return decidirLocal(codigo, registrar);
-    return { tipo: 'error', titulo: 'SIN CONEXIÓN', detalle: 'No se pudo consultar. Intenta de nuevo.' };
+    if (e.message === 'LENTO') return { tipo: 'error', titulo: 'SIN RESPUESTA', detalle: 'El sistema tardó demasiado en contestar. Toca Siguiente y vuelve a escanear.' };
+    return { tipo: 'error', titulo: 'SIN CONEXIÓN', detalle: 'No se pudo consultar. Revisa el internet e intenta de nuevo.' };
   }
 }
 
