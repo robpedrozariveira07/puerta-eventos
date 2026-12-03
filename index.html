@@ -5,8 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1A1414">
 <meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Puerta">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>Control de acceso</title>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="jsQR.js"></script>
 <style>
   :root { --wine:#5A1E1E; --terra:#D9765A; --cream:#F3EAE2; --dark:#1A1414; }
   * { box-sizing:border-box; }
@@ -26,32 +31,53 @@
   #login input { font-size:28px; padding:14px; width:200px; text-align:center; border-radius:12px; border:0; letter-spacing:6px; }
   .btn { display:block; margin:16px auto 0; font-size:20px; padding:16px 28px; border:0; border-radius:12px; background:var(--terra); color:#fff; font-weight:700; min-width:220px; }
   .btn.light { background:#fff; color:var(--dark); }
-  .msg { margin-top:14px; color:#FFB4A8; min-height:22px; }
+  .msg { margin-top:14px; color:#FFB4A8; min-height:22px; max-width:420px; }
 
   /* Escáner */
   #scan { position:fixed; inset:0; display:flex; flex-direction:column; }
-  header { padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:#000; }
-  header .t { font-size:13px; letter-spacing:2px; opacity:.8; }
+  header { padding:10px 16px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:#000; }
+  header .t { font-size:12px; letter-spacing:2px; opacity:.8; }
   header .n { font-size:20px; font-weight:700; }
+  .estado { font-size:12px; text-align:right; line-height:1.4; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:middle; background:#888; }
+  .dot.on { background:#3DDC84; } .dot.off { background:#FFB020; }
   .camwrap { position:relative; flex:1; overflow:hidden; background:#000; }
   video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
   .frame { position:absolute; left:50%; top:50%; width:64vmin; height:64vmin; transform:translate(-50%,-50%);
     border:3px solid rgba(255,255,255,.85); border-radius:18px; box-shadow:0 0 0 100vmax rgba(0,0,0,.35); }
-  .hint { position:absolute; bottom:16px; left:0; right:0; text-align:center; font-size:15px; opacity:.9; }
-  footer { background:#000; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:8px; align-items:center; }
+  .hint { position:absolute; bottom:16px; left:0; right:0; text-align:center; font-size:15px; opacity:.9; padding:0 12px; }
+  .puertaTag { position:absolute; top:12px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.6); padding:6px 14px; border-radius:20px; font-size:14px; font-weight:700; letter-spacing:1px; }
+  footer { background:#000; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   footer input { flex:1; font-size:16px; padding:10px; border-radius:8px; border:0; text-transform:uppercase; min-width:0; }
   footer button { padding:10px 14px; border:0; border-radius:8px; background:#333; color:#fff; }
   .switch { display:flex; align-items:center; gap:6px; font-size:13px; white-space:nowrap; }
 
+  /* Opciones */
+  #opc { position:fixed; inset:0; background:rgba(0,0,0,.7); display:flex; align-items:flex-end; justify-content:center; z-index:5; }
+  #opc .panel { background:#241B1B; width:100%; max-width:520px; border-radius:18px 18px 0 0; padding:20px 18px calc(20px + env(safe-area-inset-bottom)); max-height:90vh; overflow:auto; }
+  #opc h2 { margin:0 0 14px; font-size:18px; letter-spacing:1px; }
+  .fila { background:#2F2424; border-radius:12px; padding:14px; margin-bottom:10px; }
+  .fila .k { font-size:12px; letter-spacing:1px; opacity:.7; text-transform:uppercase; }
+  .fila .v { font-size:17px; font-weight:700; margin-top:3px; }
+  .fila button { margin-top:10px; padding:10px 14px; border:0; border-radius:8px; background:var(--terra); color:#fff; font-weight:700; }
+  .seg { display:flex; gap:6px; margin-top:10px; }
+  .seg button { flex:1; margin:0; background:#3A2E2E; }
+  .seg button.sel { background:var(--terra); }
+  .conf { font-size:14px; margin-top:6px; color:#FFD27A; }
+
   /* Resultado */
-  #res { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; }
+  #res { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; z-index:4; }
   #res.valido { background:#2E7D5B; } #res.registrado { background:#1E6B47; }
   #res.repetido { background:#C98A00; } #res.invalido, #res.error { background:#B3261E; }
+  #res.otraplanta { background:#6A3FB5; }
   #res .titulo { font-size:34px; font-weight:800; letter-spacing:1px; }
   #res .nombre { font-size:28px; font-weight:700; margin-top:18px; }
-  #res .asiento { font-size:56px; font-weight:800; margin:10px 0; }
+  #res .asiento { font-size:44px; font-weight:800; margin:10px 0; }
   #res .detalle { font-size:18px; opacity:.95; }
   #res .icon { font-size:72px; line-height:1; }
+  #res .offtag { margin-top:14px; font-size:14px; background:rgba(0,0,0,.25); padding:6px 12px; border-radius:16px; }
+
+  #toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#fff; color:#1A1414; padding:12px 16px; border-radius:12px; font-size:15px; font-weight:600; max-width:90vw; z-index:6; box-shadow:0 6px 20px rgba(0,0,0,.4); }
 </style>
 </head>
 <body>
@@ -78,21 +104,52 @@
 <section id="scan" class="hide">
   <header>
     <div><div class="t"><span id="scanEvento"></span> · INGRESARON</div><div class="n" id="stats">–</div></div>
-    <label class="switch"><input type="checkbox" id="auto" checked> Registrar al escanear</label>
+    <div class="estado"><div><span class="dot" id="dot"></span><span id="conn">…</span></div><div id="pendTxt"></div></div>
   </header>
   <div class="camwrap">
     <video id="video" playsinline muted></video>
     <div class="frame"></div>
+    <div class="puertaTag hide" id="puertaTag"></div>
     <div class="hint" id="hint">Apunta al código QR del boleto</div>
   </div>
   <footer>
     <input id="manual" placeholder="Código manual" autocomplete="off">
     <button id="buscar">Buscar</button>
-    <button id="salir" title="Cerrar sesión">Salir</button>
+    <button id="abrirOpc" title="Opciones">☰</button>
   </footer>
 </section>
 
-<!-- 3. Resultado -->
+<!-- 3. Opciones -->
+<section id="opc" class="hide">
+  <div class="panel">
+    <h2>OPCIONES DE LA PUERTA</h2>
+    <div class="fila">
+      <label class="switch" style="font-size:16px"><input type="checkbox" id="auto" checked> Registrar al escanear</label>
+    </div>
+    <div class="fila" id="filaLista">
+      <div class="k">Lista guardada en este celular</div>
+      <div class="v" id="listaInfo">—</div>
+      <button id="bajarLista">Actualizar lista</button>
+    </div>
+    <div class="fila" id="filaPend">
+      <div class="k">Entradas sin subir al sistema</div>
+      <div class="v" id="pendInfo">0</div>
+      <button id="subir">Subir ahora</button>
+      <div id="confInfo"></div>
+    </div>
+    <div class="fila" id="filaPlanta">
+      <div class="k">Esta puerta recibe</div>
+      <div class="seg" id="segPlanta">
+        <button data-p="">Todas</button><button data-p="Baja">Planta baja</button><button data-p="Alta">Planta alta</button>
+      </div>
+    </div>
+    <button class="btn" id="cerrarOpc">Volver a escanear</button>
+    <button id="salir" style="display:block;margin:18px auto 0;background:none;border:0;color:#bbb;text-decoration:underline">Cerrar sesión</button>
+    <div class="msg" id="salirMsg" style="margin:8px auto 0;text-align:center"></div>
+  </div>
+</section>
+
+<!-- 4. Resultado -->
 <section id="res" class="hide">
   <div class="icon" id="rIcon"></div>
   <div class="titulo" id="rTitulo"></div>
@@ -100,17 +157,30 @@
   <div class="detalle" id="rBailarina" style="margin-top:6px;font-weight:700"></div>
   <div class="asiento" id="rAsiento"></div>
   <div class="detalle" id="rDetalle"></div>
+  <div class="offtag hide" id="rOff">Sin internet · se sube al sistema cuando regrese la señal</div>
   <button class="btn light hide" id="rRegistrar">Registrar entrada</button>
   <button class="btn" id="rSiguiente" style="background:rgba(0,0,0,.35)">Siguiente</button>
 </section>
+
+<div id="toast" class="hide"></div>
 
 <script>
 /* ================================================================
  * EVENTOS: agrega uno por evento. "api" es la URL de la app web de
  * Apps Script de ese evento (la que termina en /exec).
  * Link directo a un evento: ...github.io/<repo>/?evento=<id>
+ * El modo sin internet se activa solo si el Apps Script del evento
+ * tiene las funciones "lista" y "sincronizar".
  * ================================================================ */
 const EVENTOS = [
+  {
+    id: 'navidad-2026',
+    nombre: 'La Última del Año',
+    detalle: 'Fiesta Navideña 2026 · Dom 6 dic · Mambo Café Insurgentes',
+    api: 'https://script.google.com/macros/s/AKfycbyrVQ-mWOIeCSzw5XDdxeaRwpCPU2NBJSeVzB2Jf2zysMCXOSJ4s8nw95u_qr7hzs5cPQ/exec',
+    plantas: true,
+    activo: true,
+  },
   {
     id: 'una-vez-mas-juntas',
     nombre: 'Una vez más juntas',
@@ -118,8 +188,6 @@ const EVENTOS = [
     api: 'https://script.google.com/macros/s/AKfycbxqtyvttSjmmJxrPQDDCL4MngYR9oL-qCJKhJ8bHy34k6nv80T4frBdGUvsOF8EJu12/exec',
     activo: true,
   },
-  // Ejemplo para otro evento (cambia activo a true cuando esté listo):
-  // { id: 'posada-2026', nombre: 'Posada', detalle: 'Fecha · Lugar', api: 'https://script.google.com/macros/s/.../exec', activo: false },
 ];
 const ACTIVOS = EVENTOS.filter(e => e.activo);
 let EV = null, API = '';
@@ -129,48 +197,216 @@ const store = {
   get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  getJ(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } },
+  setJ(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
+const K = n => n + ':' + (EV ? EV.id : '');
+
 let PIN = '';
-const kPin = () => 'pin:' + (EV ? EV.id : '');
 let stream = null, scanning = false, busy = false, lastCode = '', lastTime = 0, codigoActual = '';
 let detector = null;
 const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-async function api(accion, extra) {
+/* ---------- Datos locales (modo sin internet) ---------- */
+let LISTA = null;     // { boletos:[...], generada, bajada }
+let IDX = {};         // codigo -> boleto
+let PEND = {};        // codigo -> ms   entradas registradas sin internet, por subir
+let CONF = [];        // boletos que al subir ya tenían entrada (otra puerta)
+let OFFLINE_OK = false;
+let enLinea = navigator.onLine !== false;
+
+function cargarLocal() {
+  LISTA = store.getJ(K('lista'), null);
+  IDX = {};
+  if (LISTA) LISTA.boletos.forEach(b => { IDX[b.c] = b; });
+  PEND = store.getJ(K('pend'), {});
+  CONF = store.getJ(K('conf'), []);
+  OFFLINE_OK = store.get(K('offline')) === '1';
+}
+function guardarLista() { store.setJ(K('lista'), LISTA); }
+function guardarPend() { store.setJ(K('pend'), PEND); pintarEstado(); }
+const nPend = () => Object.keys(PEND).length;
+const hhmm = ms => { const d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); };
+
+/* ---------- Conexión ---------- */
+async function api(accion, extra, ms) {
+  if (navigator.onLine === false) throw new Error('OFFLINE');
   const q = new URLSearchParams(Object.assign({ api: accion, pin: PIN }, extra || {}));
-  const r = await fetch(API + '?' + q.toString(), { credentials: 'omit', redirect: 'follow', cache: 'no-store' });
-  if (!r.ok) throw new Error('Error de conexión (' + r.status + ')');
+  const ctrl = 'AbortController' in window ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), ms || 8000) : null;
+  let r;
+  try {
+    r = await fetch(API + '?' + q.toString(), { credentials: 'omit', redirect: 'follow', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+  } catch (e) {
+    marcarConexion(false);
+    throw new Error('OFFLINE');
+  } finally { if (timer) clearTimeout(timer); }
+  if (!r.ok) { marcarConexion(false); throw new Error('OFFLINE'); }
   const txt = await r.text();
+  marcarConexion(true);
   try { return JSON.parse(txt); }
   catch (e) { throw new Error('VERSION'); }
 }
 
+function marcarConexion(ok) {
+  const antes = enLinea;
+  enLinea = ok;
+  pintarEstado();
+  if (ok && !antes) setTimeout(sincronizar, 300);
+}
+
+function pintarEstado() {
+  if (!EV) return;
+  $('dot').className = 'dot ' + (enLinea ? 'on' : 'off');
+  $('conn').textContent = enLinea ? 'En línea' : 'Sin conexión';
+  const n = nPend();
+  $('pendTxt').textContent = n ? n + ' por subir' : (OFFLINE_OK && LISTA ? 'Lista ' + hhmm(LISTA.bajada) : '');
+  if (!enLinea || n) pintarStatsLocal();
+  // Panel de opciones
+  $('filaLista').classList.toggle('hide', !OFFLINE_OK);
+  $('filaPend').classList.toggle('hide', !OFFLINE_OK);
+  $('filaPlanta').classList.toggle('hide', !(EV.plantas && OFFLINE_OK));
+  $('listaInfo').textContent = LISTA ? LISTA.boletos.length + ' boletos · bajada a las ' + hhmm(LISTA.bajada) : 'Aún no se descarga';
+  $('pendInfo').textContent = n ? n + ' entradas guardadas solo en este celular' : 'Nada pendiente ✓';
+  $('confInfo').innerHTML = '';
+  CONF.slice(-10).reverse().forEach(c => {
+    const d = document.createElement('div');
+    d.className = 'conf';
+    d.textContent = '⚠️ ' + (c.n || c.c) + ' ya había entrado' + (c.h ? ' (' + c.h + ')' : '') + ' por otra puerta';
+    $('confInfo').appendChild(d);
+  });
+  const pl = store.get(K('planta'));
+  document.querySelectorAll('#segPlanta button').forEach(b => b.classList.toggle('sel', b.dataset.p === pl));
+  $('puertaTag').classList.toggle('hide', !pl);
+  $('puertaTag').textContent = pl ? 'PUERTA · PLANTA ' + pl.toUpperCase() : '';
+}
+
 function pintarStats(d) {
-  if (d && typeof d.ingresaron === 'number') $('stats').textContent = d.ingresaron + ' / ' + d.vendidos;
+  if (d && typeof d.ingresaron === 'number') {
+    // Suma lo que este celular tiene pendiente de subir
+    const extra = Object.keys(PEND).filter(c => !(IDX[c] && IDX[c].i)).length;
+    $('stats').textContent = (d.ingresaron + (d.yaIncluye ? 0 : extra)) + ' / ' + d.vendidos;
+  }
+}
+function pintarStatsLocal() {
+  if (!LISTA) return;
+  let v = 0, i = 0;
+  LISTA.boletos.forEach(b => { if (b.v) { v++; if (b.i || PEND[b.c]) i++; } });
+  $('stats').textContent = i + ' / ' + v;
+}
+
+let toastT = null;
+function toast(t, ms) {
+  $('toast').textContent = t; $('toast').classList.remove('hide');
+  clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.add('hide'), ms || 4000);
+}
+
+/* ---------- Lista y sincronización ---------- */
+async function bajarLista(silencioso) {
+  if (!OFFLINE_OK) return false;
+  try {
+    const d = await api('lista', null, 20000);
+    if (!d.ok) { if (!silencioso) toast(d.error || 'No se pudo bajar la lista'); return false; }
+    LISTA = { boletos: d.boletos, generada: d.generada, bajada: Date.now() };
+    IDX = {};
+    LISTA.boletos.forEach(b => { IDX[b.c] = b; });
+    guardarLista();
+    pintarStats(d);
+    pintarEstado();
+    if (!silencioso) toast('Lista actualizada: ' + d.boletos.length + ' boletos');
+    return true;
+  } catch (e) {
+    if (!silencioso) toast('Sin conexión: no se pudo actualizar la lista');
+    return false;
+  }
+}
+
+let sincronizando = false;
+async function sincronizar(manual) {
+  if (sincronizando || !OFFLINE_OK) return;
+  const cods = Object.keys(PEND);
+  if (!cods.length) { if (manual) toast('No hay entradas pendientes ✓'); return; }
+  sincronizando = true;
+  let subidas = 0, nuevosConf = 0;
+  try {
+    for (let i = 0; i < cods.length; i += 40) {
+      const lote = cods.slice(i, i + 40);
+      const d = await api('sincronizar', { e: lote.map(c => c + '~' + PEND[c]).join(',') }, 20000);
+      if (d.error) { toast(d.error); break; }
+      (d.guardados || []).forEach(c => { if (IDX[c]) IDX[c].i = 1; delete PEND[c]; subidas++; });
+      (d.repetidos || []).forEach(x => {
+        if (IDX[x.c]) IDX[x.c].i = 1;
+        delete PEND[x.c];
+        CONF.push(x); nuevosConf++;
+      });
+      (d.invalidos || []).forEach(x => { delete PEND[x.c]; });
+      guardarPend(); guardarLista(); store.setJ(K('conf'), CONF);
+      pintarStats(Object.assign({ yaIncluye: true }, d));
+    }
+    if (subidas || nuevosConf) toast('Se subieron ' + subidas + ' entradas' + (nuevosConf ? ' · ⚠️ ' + nuevosConf + ' ya habían entrado por otra puerta (ver ☰)' : ''), 6000);
+  } catch (e) {
+    if (manual) toast('Sin conexión. Se subirán solas cuando regrese el internet.');
+  } finally {
+    sincronizando = false;
+    pintarEstado();
+  }
 }
 
 /* ---------- Login ---------- */
 async function login(pin) {
   $('loginMsg').textContent = 'Verificando…';
   PIN = pin;
+  cargarLocal();
   try {
     const d = await api('login');
-    if (d.error) { $('loginMsg').textContent = d.error; store.del(kPin()); return; }
-    store.set(kPin(), pin);
+    if (d.error) { $('loginMsg').textContent = d.error; store.del(K('pin')); return; }
+    store.set(K('pin'), pin);
+    OFFLINE_OK = !!d.offline;
+    store.set(K('offline'), OFFLINE_OK ? '1' : '');
+    entrarEscaner();
     pintarStats(d);
-    $('login').classList.add('hide');
-    $('scan').classList.remove('hide');
-    iniciarCamara();
+    if (OFFLINE_OK) { await bajarLista(true); sincronizar(); }
   } catch (e) {
-    $('loginMsg').textContent = e.message === 'VERSION'
-      ? 'El Sheet no tiene activa la versión del escáner. En Apps Script: Implementar > Administrar implementaciones > editar > Nueva versión.'
-      : 'Sin conexión. Revisa el internet e intenta de nuevo.';
+    if (e.message === 'VERSION') {
+      $('loginMsg').textContent = 'El Sheet no tiene activa la versión del escáner. En Apps Script: Implementar > Administrar implementaciones > editar > Nueva versión.';
+      return;
+    }
+    // Sin internet: entra si este celular ya tiene el PIN y la lista guardados
+    if (OFFLINE_OK && LISTA && store.get(K('pin')) === pin) {
+      entrarEscaner();
+      toast('Sin conexión: trabajando con la lista de las ' + hhmm(LISTA.bajada));
+    } else {
+      $('loginMsg').textContent = OFFLINE_OK && LISTA
+        ? 'Sin conexión: el PIN no coincide con el guardado en este celular.'
+        : 'Sin conexión. La primera vez necesitas internet para entrar y bajar la lista.';
+    }
   }
+}
+function entrarEscaner() {
+  $('login').classList.add('hide');
+  $('scan').classList.remove('hide');
+  pintarEstado();
+  if (!scanning) iniciarCamara();
 }
 $('entrar').onclick = () => login($('pin').value.trim());
 $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') login($('pin').value.trim()); });
-$('salir').onclick = () => { store.del(kPin()); store.del('eventoPuerta'); location.href = location.pathname; };
+
+/* ---------- Opciones ---------- */
+$('abrirOpc').onclick = () => { $('salirMsg').textContent = ''; pintarEstado(); $('opc').classList.remove('hide'); busy = true; };
+$('cerrarOpc').onclick = () => { $('opc').classList.add('hide'); busy = false; };
+$('bajarLista').onclick = async () => { $('bajarLista').disabled = true; await bajarLista(false); $('bajarLista').disabled = false; };
+$('subir').onclick = () => sincronizar(true);
+document.querySelectorAll('#segPlanta button').forEach(b => b.onclick = () => { store.set(K('planta'), b.dataset.p); pintarEstado(); });
+let salirArmado = false;
+$('salir').onclick = () => {
+  if (nPend() && !salirArmado) {
+    salirArmado = true;
+    $('salirMsg').textContent = 'Hay ' + nPend() + ' entradas sin subir. Si cierras sesión se quedan guardadas en este celular, pero súbelas antes de borrar datos. Toca otra vez para salir.';
+    return;
+  }
+  store.del(K('pin')); store.del('eventoPuerta'); location.href = location.pathname;
+};
 
 /* ---------- Cámara ---------- */
 async function iniciarCamara() {
@@ -225,6 +461,57 @@ function extraerCodigo(texto) {
 }
 
 /* ---------- Procesar boleto ---------- */
+const lugarDe = b => b.m ? 'Mesa ' + b.m + (b.p ? ' · Planta ' + b.p.toLowerCase() : '') : 'Acceso general';
+
+/** Revisa la planta de la puerta con la lista local. Devuelve un resultado si NO debe pasar por aquí. */
+function revisarPlanta(codigo) {
+  const pl = store.get(K('planta'));
+  const b = IDX[codigo];
+  if (!pl || !b || !b.p || b.p === pl) return null;
+  return { tipo: 'otraplanta', titulo: 'OTRA PLANTA', nombre: b.n, lugar: lugarDe(b),
+    detalle: 'Este boleto es de Planta ' + b.p.toLowerCase() + '. Mándalo a esa entrada.' };
+}
+
+/** Decide con la lista guardada en el celular (sin internet). */
+function decidirLocal(codigo, registrar) {
+  if (!LISTA) return { tipo: 'error', titulo: 'SIN CONEXIÓN', detalle: 'Este celular no tiene la lista descargada.' };
+  const b = IDX[codigo];
+  if (!b) return { tipo: 'invalido', titulo: 'BOLETO NO VÁLIDO', detalle: 'No está en la lista descargada a las ' + hhmm(LISTA.bajada) + '.', off: true };
+  const base = { nombre: b.n, lugar: lugarDe(b), off: true };
+  if (!b.v) return Object.assign(base, { tipo: 'invalido', titulo: 'BOLETO NO VÁLIDO', detalle: 'Estado: ' + (b.e || 'sin estado') });
+  if (b.i) return Object.assign(base, { tipo: 'repetido', titulo: 'YA ENTRÓ', detalle: 'Registrado ' + (b.h || 'antes') });
+  if (PEND[codigo]) return Object.assign(base, { tipo: 'repetido', titulo: 'YA ENTRÓ', detalle: 'Registrado en este celular a las ' + hhmm(PEND[codigo]) });
+  if (!registrar) return Object.assign(base, { tipo: 'valido', titulo: 'BOLETO VÁLIDO', detalle: b.e + (b.r ? ' · Reserva: ' + b.r : '') });
+  PEND[codigo] = Date.now();
+  guardarPend();
+  return Object.assign(base, { tipo: 'registrado', titulo: 'ENTRADA REGISTRADA', detalle: b.r ? 'Reserva: ' + b.r : '¡Bienvenida/o!' });
+}
+
+/** Actualiza la lista local con lo que respondió el servidor. */
+function anotarRespuesta(codigo, d) {
+  const b = IDX[codigo];
+  if (!b) return;
+  if (d.tipo === 'registrado' || d.tipo === 'repetido') {
+    if (!b.i) { b.i = 1; b.h = b.h || hhmm(Date.now()); guardarLista(); }
+  }
+}
+
+async function resolver(codigo, registrar) {
+  const otra = revisarPlanta(codigo);
+  if (otra) return otra;
+  // Si este celular ya lo registró sin internet, no lo dejes pasar otra vez
+  if (PEND[codigo]) return decidirLocal(codigo, false);
+  try {
+    const d = await api(registrar ? 'registrar' : 'consultar', { boleto: codigo }, 6000);
+    anotarRespuesta(codigo, d);
+    return d;
+  } catch (e) {
+    if (e.message === 'VERSION') return { tipo: 'error', titulo: 'ERROR', detalle: 'El Sheet no tiene activa la versión del escáner.' };
+    if (OFFLINE_OK && LISTA) return decidirLocal(codigo, registrar);
+    return { tipo: 'error', titulo: 'SIN CONEXIÓN', detalle: 'No se pudo consultar. Intenta de nuevo.' };
+  }
+}
+
 async function procesar(codigo) {
   if (!codigo || busy) return;
   const now = Date.now();
@@ -232,40 +519,35 @@ async function procesar(codigo) {
   lastCode = codigo; lastTime = now; busy = true; codigoActual = codigo;
   $('hint').textContent = 'Consultando…';
   try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
-  try {
-    const d = await api($('auto').checked ? 'registrar' : 'consultar', { boleto: codigo });
-    mostrar(d);
-  } catch (e) {
-    mostrar({ tipo: 'error', titulo: 'SIN CONEXIÓN', detalle: 'No se pudo consultar. Intenta de nuevo.' });
-  }
+  mostrar(await resolver(codigo, $('auto').checked));
 }
 
-const ICON = { valido: '✓', registrado: '✓', repetido: '!', invalido: '✕', error: '✕' };
+const ICON = { valido: '✓', registrado: '✓', repetido: '!', invalido: '✕', error: '✕', otraplanta: '↕' };
 let autoCerrar = null;
 function mostrar(d) {
   if (d.error && !d.tipo) d = { tipo: 'error', titulo: d.error === 'PIN incorrecto' ? 'PIN INCORRECTO' : 'ERROR', detalle: d.error };
-  pintarStats(d);
+  if (d.off) pintarStatsLocal(); else pintarStats(d);
   const r = $('res');
   r.className = d.tipo || 'error';
   $('rIcon').textContent = ICON[d.tipo] || '✕';
   $('rTitulo').textContent = d.titulo || '';
   $('rNombre').textContent = d.nombre || '';
   $('rBailarina').textContent = d.bailarina ? 'Bailarina: ' + d.bailarina : '';
-  $('rAsiento').textContent = d.fila ? 'Fila ' + d.fila + ' · ' + d.numero : '';
+  $('rAsiento').textContent = d.fila ? 'Fila ' + d.fila + ' · ' + d.numero : (d.lugar || '');
   $('rDetalle').textContent = d.detalle || '';
+  $('rOff').classList.toggle('hide', !(d.off && d.tipo === 'registrado'));
   $('rRegistrar').classList.toggle('hide', d.tipo !== 'valido');
   try {
-    if (d.tipo === 'repetido' || d.tipo === 'invalido' || d.tipo === 'error') navigator.vibrate && navigator.vibrate([200, 100, 200]);
+    if (d.tipo === 'repetido' || d.tipo === 'invalido' || d.tipo === 'error' || d.tipo === 'otraplanta') navigator.vibrate && navigator.vibrate([200, 100, 200]);
   } catch (e) {}
   clearTimeout(autoCerrar);
   if (d.tipo === 'registrado') autoCerrar = setTimeout(siguiente, 2500);
-  if (d.error === 'PIN incorrecto') { store.del(kPin()); setTimeout(() => location.reload(), 1500); }
+  if (d.error === 'PIN incorrecto') { store.del(K('pin')); setTimeout(() => location.reload(), 1500); }
 }
 
 async function registrarActual() {
   $('rRegistrar').disabled = true; $('rRegistrar').textContent = 'Registrando…';
-  try { mostrar(await api('registrar', { boleto: codigoActual })); }
-  catch (e) { mostrar({ tipo: 'error', titulo: 'SIN CONEXIÓN', detalle: 'No se pudo registrar. Intenta de nuevo.' }); }
+  mostrar(await resolver(codigoActual, true));
   $('rRegistrar').disabled = false; $('rRegistrar').textContent = 'Registrar entrada';
 }
 
@@ -287,6 +569,12 @@ async function noDormir() { try { await navigator.wakeLock.request('screen'); } 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') noDormir(); });
 noDormir();
 
+/* Reconexión: subir pendientes y refrescar la lista */
+window.addEventListener('online', () => { enLinea = true; pintarEstado(); sincronizar(); });
+window.addEventListener('offline', () => { enLinea = false; pintarEstado(); });
+setInterval(() => { if (EV && PIN && OFFLINE_OK && !$('scan').classList.contains('hide')) sincronizar(); }, 20000);
+setInterval(() => { if (EV && PIN && OFFLINE_OK && !$('scan').classList.contains('hide') && !busy) bajarLista(true); }, 120000);
+
 /* ---------- Elegir evento ---------- */
 function elegir(ev) {
   EV = ev; API = ev.api;
@@ -298,7 +586,7 @@ function elegir(ev) {
   $('eventos').classList.add('hide');
   $('login').classList.remove('hide');
   $('cambiar').classList.toggle('hide', ACTIVOS.length < 2);
-  PIN = store.get(kPin());
+  PIN = store.get(K('pin'));
   if (PIN) login(PIN); else $('pin').focus();
 }
 function mostrarEventos() {
@@ -317,6 +605,11 @@ function mostrarEventos() {
   $('eventos').classList.remove('hide');
 }
 $('cambiar').onclick = () => { store.del('eventoPuerta'); history.replaceState(null, '', location.pathname); mostrarEventos(); };
+
+/* App instalable y disponible sin internet */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
 
 (function inicio() {
   const pedido = new URLSearchParams(location.search).get('evento') || store.get('eventoPuerta');
