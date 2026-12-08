@@ -478,7 +478,7 @@ function decidirLocal(codigo, registrar) {
   if (!LISTA) return { tipo: 'error', titulo: 'SIN CONEXIÓN', detalle: 'Este celular no tiene la lista descargada.' };
   const b = IDX[codigo];
   if (!b) return { tipo: 'invalido', titulo: 'BOLETO NO VÁLIDO', detalle: 'No está en la lista descargada a las ' + hhmm(LISTA.bajada) + '.', off: true };
-  const base = { nombre: b.n, lugar: lugarDe(b), off: true };
+  const base = { nombre: b.n, lugar: lugarDe(b), fila: b.f, numero: b.u, bailarina: b.b, off: true };
   if (!b.v) return Object.assign(base, { tipo: 'invalido', titulo: 'BOLETO NO VÁLIDO', detalle: 'Estado: ' + (b.e || 'sin estado') });
   if (b.i) return Object.assign(base, { tipo: 'repetido', titulo: 'YA ENTRÓ', detalle: 'Registrado ' + (b.h || 'antes') });
   if (PEND[codigo]) return Object.assign(base, { tipo: 'repetido', titulo: 'YA ENTRÓ', detalle: 'Registrado en este celular a las ' + hhmm(PEND[codigo]) });
