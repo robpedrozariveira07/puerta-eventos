@@ -139,9 +139,7 @@
     </div>
     <div class="fila" id="filaPlanta">
       <div class="k">Esta puerta recibe</div>
-      <div class="seg" id="segPlanta">
-        <button data-p="">Todas</button><button data-p="Baja">Planta baja</button><button data-p="Alta">Planta alta</button>
-      </div>
+      <div class="seg" id="segPlanta"></div>
     </div>
     <button class="btn" id="cerrarOpc">Volver a escanear</button>
     <button id="salir" style="display:block;margin:18px auto 0;background:none;border:0;color:#bbb;text-decoration:underline">Cerrar sesión</button>
@@ -188,7 +186,17 @@ const EVENTOS = [
     api: 'https://script.google.com/macros/s/AKfycbxqtyvttSjmmJxrPQDDCL4MngYR9oL-qCJKhJ8bHy34k6nv80T4frBdGUvsOF8EJu12/exec',
     activo: true,
   },
+  {
+    id: 'danza-aerea-2026',
+    nombre: 'Danza Aérea',
+    detalle: 'Función de fin de año 2026 · Sáb 12 dic · Karpa de Mente',
+    api: 'https://script.google.com/macros/s/AKfycbwuygM9yWaDQFT60mipRJVbBaZsfmIyttq1nraQ6pwhcI-8FCM/exec',
+    puertas: [{ p: 'I', t: 'Función I · 11:30' }, { p: 'II', t: 'Función II · 14:00' }],
+    activo: true,
+  },
 ];
+// Eventos con "plantas: true" usan Planta baja / Planta alta
+EVENTOS.forEach(e => { if (e.plantas && !e.puertas) e.puertas = [{ p: 'Baja', t: 'Planta baja' }, { p: 'Alta', t: 'Planta alta' }]; });
 const ACTIVOS = EVENTOS.filter(e => e.activo);
 let EV = null, API = '';
 
@@ -267,7 +275,7 @@ function pintarEstado() {
   // Panel de opciones
   $('filaLista').classList.toggle('hide', !OFFLINE_OK);
   $('filaPend').classList.toggle('hide', !OFFLINE_OK);
-  $('filaPlanta').classList.toggle('hide', !(EV.plantas && OFFLINE_OK));
+  $('filaPlanta').classList.toggle('hide', !(EV.puertas && OFFLINE_OK));
   $('listaInfo').textContent = LISTA ? LISTA.boletos.length + ' boletos · bajada a las ' + hhmm(LISTA.bajada) : 'Aún no se descarga';
   $('pendInfo').textContent = n ? n + ' entradas guardadas solo en este celular' : 'Nada pendiente ✓';
   $('confInfo').innerHTML = '';
@@ -280,7 +288,7 @@ function pintarEstado() {
   const pl = store.get(K('planta'));
   document.querySelectorAll('#segPlanta button').forEach(b => b.classList.toggle('sel', b.dataset.p === pl));
   $('puertaTag').classList.toggle('hide', !pl);
-  $('puertaTag').textContent = pl ? 'PUERTA · PLANTA ' + pl.toUpperCase() : '';
+  $('puertaTag').textContent = pl ? 'PUERTA · ' + etiquetaPuerta(pl).toUpperCase() : '';
 }
 
 function pintarStats(d) {
@@ -398,8 +406,17 @@ $('abrirOpc').onclick = () => { $('salirMsg').textContent = ''; pintarEstado(); 
 $('cerrarOpc').onclick = () => { $('opc').classList.add('hide'); busy = false; };
 $('bajarLista').onclick = async () => { $('bajarLista').disabled = true; await bajarLista(false); $('bajarLista').disabled = false; };
 $('subir').onclick = () => sincronizar(true);
-document.querySelectorAll('#segPlanta button').forEach(b => b.onclick = () => { store.set(K('planta'), b.dataset.p); pintarEstado(); });
 let salirArmado = false;
+function pintarPuertas() {
+  const box = $('segPlanta');
+  box.innerHTML = '';
+  [{ p: '', t: 'Todas' }].concat(EV.puertas || []).forEach(o => {
+    const b = document.createElement('button');
+    b.dataset.p = o.p; b.textContent = o.t;
+    b.onclick = () => { store.set(K('planta'), o.p); pintarEstado(); };
+    box.appendChild(b);
+  });
+}
 $('salir').onclick = () => {
   if (nPend() && !salirArmado) {
     salirArmado = true;
@@ -455,22 +472,28 @@ function extraerCodigo(texto) {
   texto = String(texto).trim();
   try {
     const u = new URL(texto);
-    const c = u.searchParams.get('boleto') || u.searchParams.get('c');
+    const c = u.searchParams.get('boleto') || u.searchParams.get('c') || u.searchParams.get('folio');
     if (c) return c.toUpperCase();
   } catch (e) {}
   return texto.toUpperCase();
 }
 
 /* ---------- Procesar boleto ---------- */
-const lugarDe = b => b.m ? 'Mesa ' + b.m + (b.p ? ' · Planta ' + b.p.toLowerCase() : '') : 'Acceso general';
+const lugarDe = b => b.l || (b.m ? 'Mesa ' + b.m + (b.p ? ' · Planta ' + b.p.toLowerCase() : '') : 'Acceso general');
+function etiquetaPuerta(p) {
+  const x = (EV && EV.puertas || []).find(o => o.p === p);
+  return x ? x.t : p;
+}
 
 /** Revisa la planta de la puerta con la lista local. Devuelve un resultado si NO debe pasar por aquí. */
 function revisarPlanta(codigo) {
   const pl = store.get(K('planta'));
   const b = IDX[codigo];
   if (!pl || !b || !b.p || b.p === pl) return null;
-  return { tipo: 'otraplanta', titulo: 'OTRA PLANTA', nombre: b.n, lugar: lugarDe(b),
-    detalle: 'Este boleto es de Planta ' + b.p.toLowerCase() + '. Mándalo a esa entrada.' };
+  const plantas = EV.plantas;
+  return { tipo: 'otraplanta', titulo: plantas ? 'OTRA PLANTA' : 'OTRA FUNCIÓN', nombre: b.n, lugar: lugarDe(b),
+    detalle: plantas ? 'Este boleto es de ' + etiquetaPuerta(b.p) + '. Mándalo a esa entrada.'
+                     : 'Este boleto es de la ' + etiquetaPuerta(b.p) + '. No es para esta función.' };
 }
 
 /** Decide con la lista guardada en el celular (sin internet). */
@@ -563,7 +586,7 @@ function siguiente() {
 
 $('rRegistrar').onclick = registrarActual;
 $('rSiguiente').onclick = siguiente;
-$('buscar').onclick = () => { lastCode = ''; procesar($('manual').value.trim().toUpperCase()); };
+$('buscar').onclick = () => { lastCode = ''; procesar(extraerCodigo($('manual').value)); };
 $('manual').addEventListener('keydown', e => { if (e.key === 'Enter') $('buscar').onclick(); });
 
 /* Mantener la pantalla encendida mientras se escanea (si el navegador lo permite) */
@@ -588,6 +611,7 @@ function elegir(ev) {
   $('eventos').classList.add('hide');
   $('login').classList.remove('hide');
   $('cambiar').classList.toggle('hide', ACTIVOS.length < 2);
+  pintarPuertas();
   PIN = store.get(K('pin'));
   if (PIN) login(PIN); else $('pin').focus();
 }

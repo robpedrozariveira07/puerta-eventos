@@ -1,6 +1,6 @@
 /* Guarda la app en el celular para que abra sin internet.
  * Cambia VERSION cada vez que publiques cambios en index.html. */
-const VERSION = 'puerta-v5';
+const VERSION = 'puerta-v6';
 const ARCHIVOS = ['./', './index.html', './jsQR.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {
